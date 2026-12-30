@@ -27,7 +27,7 @@ WXT・Svelte 5・TypeScriptを使用しています。
 ## Chromeに読み込む
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build
 ```
@@ -39,7 +39,7 @@ pnpm build
 ## Firefoxに読み込む
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build:firefox
 ```

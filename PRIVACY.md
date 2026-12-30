@@ -32,7 +32,7 @@
 
 ### お問い合わせ
 
-プライバシーに関するお問い合わせは、[GitHub Issues](https://github.com/wintorse/sheets-popup-enhancer/issues)からお寄せください。
+プライバシーに関するお問い合わせは、[GitHub Issues](https://github.com/wintorse/sheets-popup-plus/issues)からお寄せください。
 
 ## English
 
@@ -64,4 +64,4 @@ This policy will be updated if the extension's data practices change.
 
 ### Contact
 
-For privacy questions, please use [GitHub Issues](https://github.com/wintorse/sheets-popup-enhancer/issues).
+For privacy questions, please use [GitHub Issues](https://github.com/wintorse/sheets-popup-plus/issues).

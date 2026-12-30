@@ -27,7 +27,7 @@ Built with WXT, Svelte 5, and TypeScript.
 ## Load in Chrome
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build
 ```
@@ -39,7 +39,7 @@ pnpm build
 ## Load in Firefox
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build:firefox
 ```
