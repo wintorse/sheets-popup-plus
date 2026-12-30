@@ -27,7 +27,7 @@ Built with WXT, Svelte 5, and TypeScript.
 ## Load in Chrome
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build
 ```
@@ -39,7 +39,7 @@ pnpm build
 ## Load in Firefox
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build:firefox
 ```
@@ -107,4 +107,4 @@ This project is released under the [MIT License](LICENSE). Licenses for dependen
 
 ## Credits
 
-The extension's name and settings popup UI were inspired by [Sheets Row Highlighter](https://github.com/matsu7089/sheets-row-highlighter).
+The settings panel UI was inspired by [Sheets Row Highlighter](https://github.com/matsu7089/sheets-row-highlighter).

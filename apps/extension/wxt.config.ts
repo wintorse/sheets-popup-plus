@@ -28,7 +28,7 @@ export default defineConfig({
     name: browser === 'firefox' ? 'Sheets Popup+' : '__MSG_name__',
     default_locale: 'en',
     description: '__MSG_description__',
-    version: '1.4.0',
+    version: '1.5.0',
     permissions: ['storage'],
     icons,
     action: { default_icon: icons },
