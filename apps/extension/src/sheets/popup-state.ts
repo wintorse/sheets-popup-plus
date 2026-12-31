@@ -21,8 +21,10 @@ export type PopupState = {
   values: Map<HTMLElement, ValueState>;
   renders: Map<HTMLElement, { signature: string; timedOut: boolean }>;
   onNavigation: (event: Event) => void;
+  historyBounds?: DOMRect;
+  historyLoadingBounds?: DOMRect;
   outgoingValue?: HTMLElement;
-  pendingNavigation?: string;
+  pendingNavigation?: { value: HTMLElement; html: string };
   contentWasHidden: boolean;
   navigationTimer?: ReturnType<typeof setTimeout>;
 };
