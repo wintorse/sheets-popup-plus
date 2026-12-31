@@ -27,7 +27,7 @@ WXT・Svelte 5・TypeScriptを使用しています。
 ## Chromeに読み込む
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build
 ```
@@ -39,7 +39,7 @@ pnpm build
 ## Firefoxに読み込む
 
 ```sh
-cd sheets-popup-enhancer
+cd sheets-popup-plus
 pnpm install
 pnpm build:firefox
 ```
@@ -107,4 +107,4 @@ Chromeのブラウザテストには端末にインストールされたGoogle C
 
 ## クレジット
 
-拡張機能の名前と設定パネルのUIは、[Sheets Row Highlighter](https://github.com/matsu7089/sheets-row-highlighter) を参考にさせていただきました。
+設定パネルのUIは、[Sheets Row Highlighter](https://github.com/matsu7089/sheets-row-highlighter) を参考にさせていただきました。

@@ -332,7 +332,6 @@
   .layout-popover > div {
     display: flex;
     flex-direction: column;
-    gap: 2px;
   }
   .layout-popover button::before {
     content: '';

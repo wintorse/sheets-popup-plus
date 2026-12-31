@@ -62,7 +62,11 @@ export class PopupController {
       if (connectedOnly && !popup.isConnected) continue;
       if (root !== popup && !root.contains(popup)) continue;
       state.pinnedRightAt = undefined;
-      if (this.isHistory(popup)) this.resetHistoryScroll(popup);
+      if (this.isHistory(popup)) {
+        this.finishNavigation(popup, state);
+        state.historyBounds = undefined;
+        this.resetHistoryScroll(popup);
+      }
     }
   }
 
@@ -74,6 +78,19 @@ export class PopupController {
       state.pendingNavigation = undefined;
       state.contentWasHidden = true;
     }
+  }
+
+  private handleHiddenHistory(target: Element | null) {
+    if (!target?.matches('.docs-blameview-content') || this.historyContentVisible(target)) return;
+    const popup = target.closest<HTMLElement>('.waffle-blameview');
+    const state = popup && this.popups.get(popup);
+    if (!popup || !state) return;
+    if (!state.historyLoadingBounds) {
+      if (!state.historyBounds || state.contentWasHidden) return;
+      // Sheets can hide the content before its navigation event reaches the popup.
+      this.holdHistoryBounds(popup, state, state.historyBounds);
+    }
+    this.clamp(popup);
   }
 
   private collectMutationNodes(mutation: MutationRecord, target: Element | null) {
@@ -93,6 +110,7 @@ export class PopupController {
 
   private handleMutation(mutation: MutationRecord) {
     const target = mutationElement(mutation);
+    if (mutation.type === 'attributes') this.handleHiddenHistory(target);
     if (target instanceof HTMLElement && popupReopened(mutation, target)) this.resetWithin(target);
     if (mutation.type === 'childList' || mutation.type === 'characterData') {
       this.hideChangedNativeValue(target);
@@ -173,6 +191,13 @@ export class PopupController {
     const state = this.popups.get(element);
     if (!state) return;
     layoutPopup(element, state);
+    if (this.isHistory(element) && !state.historyLoadingBounds) {
+      const current = element.querySelector(VALUE);
+      if (current && this.historyContentVisible(current)) {
+        const bounds = element.getBoundingClientRect();
+        if (bounds.width && bounds.height) state.historyBounds = bounds;
+      }
+    }
     syncGripPosition(element, state);
   }
   private isHistory(element: HTMLElement) {
@@ -234,7 +259,11 @@ export class PopupController {
     const outgoing = state.outgoingValue;
     state.outgoingValue = undefined;
     if (outgoing && outgoing !== shownValue) this.deleteValue(outgoing, state);
+    if (state.historyLoadingBounds) this.schedule(popup);
+    state.historyLoadingBounds = undefined;
     delete popup.dataset.speHistoryLoading;
+    delete popup.dataset.speHistoryOutgoingDiff;
+    popup.style.removeProperty('--spe-history-loading-height');
   }
   private resetHistoryScroll(element: HTMLElement) {
     if (!this.isHistory(element)) return;
@@ -249,7 +278,7 @@ export class PopupController {
     restoreProperty(element, 'display', value.display, value.priority);
     state.values.delete(element);
   }
-  private historyContentVisible(element: HTMLElement) {
+  private historyContentVisible(element: Element) {
     const content = element.closest<HTMLElement>('.docs-blameview-content');
     return !content || (!content.hidden && getComputedStyle(content).display !== 'none');
   }
@@ -293,7 +322,6 @@ export class PopupController {
     signature: string,
     ui: Ui,
   ) {
-    // Mount first so the old diff remains visible until its replacement is ready.
     ui.mount();
     const previous = state.values.get(element);
     const display = previous?.display ?? element.style.display;
@@ -315,7 +343,7 @@ export class PopupController {
     const previous = state.values.get(element);
     if (previous?.signature === signature && popup.contains(previous.ui.shadowHost)) {
       state.renders.delete(element);
-      if (state.outgoingValue === element) {
+      if (state.outgoingValue === element || (state.historyLoadingBounds && !state.outgoingValue)) {
         if (element.nextElementSibling !== previous.ui.shadowHost)
           element.after(previous.ui.shadowHost);
         state.contentWasHidden = false;
@@ -360,7 +388,7 @@ export class PopupController {
         position: 'inline',
         anchor: element,
         append: 'after',
-        css: ':host { display: block !important; width: 100% !important; } :host([data-spe-sheet-scrolling]) * { visibility: hidden !important; }',
+        css: ':host { display: var(--spe-history-diff-display, block) !important; width: 100% !important; } :host([data-spe-sheet-scrolling]) * { visibility: hidden !important; }',
         onMount: (container) => mount(HistoryDiff, { target: container, props: { change } }),
         onRemove(app) {
           if (app) void unmount(app);
@@ -376,7 +404,7 @@ export class PopupController {
       ui?.remove();
       if (isCurrent() && this.canMountValue(element, popup, state, signature))
         this.showNativeValue(element, popup, state);
-      console.warn('[Sheets Popup Enhancer] diff UIを設置できませんでした', error);
+      console.warn('[Sheets Popup+] diff UIを設置できませんでした', error);
     } finally {
       clearTimeout(timeout);
       if (isCurrent()) state.renders.delete(element);
@@ -450,7 +478,7 @@ export class PopupController {
       ui.mount();
       syncGripPosition(element, state);
     } catch (error) {
-      console.warn('[Sheets Popup Enhancer] リサイズUIを設置できませんでした', error);
+      console.warn('[Sheets Popup+] リサイズUIを設置できませんでした', error);
     } finally {
       state.pending = false;
     }
@@ -501,20 +529,36 @@ export class PopupController {
     const state = this.popups.get(element);
     if (!state) return;
     if (event instanceof KeyboardEvent) this.resetHistoryScroll(element);
-    if (!get(settings).diffEnabled) return;
+    this.startHistoryNavigation(element, state);
+  }
+
+  private holdHistoryBounds(element: HTMLElement, state: PopupState, bounds: DOMRect) {
+    if (!bounds.width || !bounds.height) return;
+    state.historyLoadingBounds = bounds;
+    setStyle(element, '--spe-history-loading-height', `${bounds.height}px`);
+    element.dataset.speHistoryLoading = '';
+  }
+
+  private startHistoryNavigation(element: HTMLElement, state: PopupState) {
     const current = element.querySelector<HTMLElement>(VALUE);
     const outgoing = state.outgoingValue ?? this.renderedValue(state, current);
-    if (!outgoing) return;
+    if (!current && !state.historyLoadingBounds) return;
+    const currentVisible = current && this.historyContentVisible(current);
 
+    if (!state.historyLoadingBounds) {
+      const beforeHide = currentVisible ? undefined : state.historyBounds;
+      const bounds = beforeHide ?? element.getBoundingClientRect();
+      this.holdHistoryBounds(element, state, bounds);
+    }
     state.renders.clear();
     state.outgoingValue = outgoing;
-    element.dataset.speHistoryLoading = '';
+    element.toggleAttribute('data-spe-history-outgoing-diff', !!outgoing);
     // A hidden or replaced native value can be ready even when its HTML is unchanged.
     state.pendingNavigation =
-      current === outgoing && !state.contentWasHidden && this.historyContentVisible(current)
-        ? current.innerHTML
+      currentVisible && (!outgoing || current === outgoing) && !state.contentWasHidden
+        ? { value: current, html: current.innerHTML }
         : undefined;
-    if (state.navigationTimer !== undefined) clearTimeout(state.navigationTimer);
+    clearTimeout(state.navigationTimer);
     state.navigationTimer = setTimeout(() => {
       state.navigationTimer = undefined;
       state.pendingNavigation = undefined;
@@ -540,6 +584,7 @@ export class PopupController {
     if (!visible) {
       state.resizeEdge = undefined;
       state.pinnedRightAt = undefined;
+      state.historyBounds = undefined;
       state.pendingNavigation = undefined;
       this.finishNavigation(element, state);
     }
@@ -556,46 +601,41 @@ export class PopupController {
     }
   }
 
-  private keepOutgoingVisible(popup: HTMLElement, state: PopupState) {
-    const outgoing = state.outgoingValue;
-    if (!outgoing) return;
-    const host = state.values.get(outgoing)?.ui.shadowHost;
-    if (!host || (popup.contains(host) && this.historyContentVisible(host))) return;
-    // Sheets can temporarily hide or replace the container that held the old diff.
-    const content = outgoing.closest('.docs-blameview-content');
-    if (content && popup.contains(content)) content.after(host);
-    else (popup.querySelector('.docs-blameview') ?? popup).append(host);
+  private historyIsReady(element: HTMLElement, state: PopupState, current?: HTMLElement) {
+    if (!current) {
+      state.contentWasHidden = true;
+      state.pendingNavigation = undefined;
+      if (state.historyLoadingBounds && this.historyEndShown(element)) {
+        state.historyBounds = undefined;
+        this.finishNavigation(element, state);
+      }
+      return false;
+    }
+    const pending = state.pendingNavigation;
+    if (pending?.value === current && pending.html === current.innerHTML) return false;
+    state.contentWasHidden = false;
+    state.pendingNavigation = undefined;
+    return true;
   }
 
   private syncHistory(element: HTMLElement, state: PopupState) {
+    const values = [...element.querySelectorAll<HTMLElement>(VALUE)];
+    const visible = values.filter((value) => this.historyContentVisible(value));
     if (!get(settings).diffEnabled) {
-      this.finishNavigation(element, state);
+      if (state.outgoingValue || this.historyIsReady(element, state, visible[0]))
+        this.finishNavigation(element, state);
       state.renders.clear();
       this.discardStaleValues(element, state, []);
       return;
     }
-    const values = [...element.querySelectorAll<HTMLElement>(VALUE)];
-    const visible = values.filter((value) => this.historyContentVisible(value));
     this.discardStaleValues(element, state, visible);
-    const current = visible[0];
-    if (!current) {
-      state.contentWasHidden = true;
-      if (state.outgoingValue && this.historyEndShown(element))
-        this.finishNavigation(element, state);
-      return;
-    }
-    if (state.pendingNavigation !== undefined) {
-      if (current === state.outgoingValue && current.innerHTML === state.pendingNavigation) return;
-      state.pendingNavigation = undefined;
-    }
+    if (!this.historyIsReady(element, state, visible[0])) return;
     for (const value of visible) void this.enhanceValue(value, element, state);
   }
 
   private sync(element: HTMLElement) {
     if (!element.isConnected || !this.running) return;
     const state = this.popups.get(element) ?? this.registerPopup(element);
-    // The popup can have zero height while Sheets replaces all of its content.
-    this.keepOutgoingVisible(element, state);
     this.updateVisibility(element, state);
     void this.addGrip(element, state);
     if (this.isHistory(element)) this.syncHistory(element, state);

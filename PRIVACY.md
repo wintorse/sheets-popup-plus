@@ -4,7 +4,7 @@
 
 ## 日本語
 
-最終更新日：2026年11月12日
+最終更新日：2026年12月26日
 
 本ポリシーは、Sheets Popup+（以下「本拡張機能」）によるデータの扱いを説明します。
 
@@ -32,11 +32,11 @@
 
 ### お問い合わせ
 
-プライバシーに関するお問い合わせは、[GitHub Issues](https://github.com/wintorse/sheets-popup-enhancer/issues)からお寄せください。
+プライバシーに関するお問い合わせは、[GitHub Issues](https://github.com/wintorse/sheets-popup-plus/issues)からお寄せください。
 
 ## English
 
-Last updated: November 12, 2026
+Last updated: December 26, 2026
 
 This policy explains how Sheets Popup+ (the “extension”) handles data.
 
@@ -64,4 +64,4 @@ This policy will be updated if the extension's data practices change.
 
 ### Contact
 
-For privacy questions, please use [GitHub Issues](https://github.com/wintorse/sheets-popup-enhancer/issues).
+For privacy questions, please use [GitHub Issues](https://github.com/wintorse/sheets-popup-plus/issues).

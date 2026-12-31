@@ -50,9 +50,8 @@
 [data-spe-popup='comment'] .docos-anchoreddocoview-internal {
   padding-bottom: 10px !important;
 }
-spe-history-diff {
-  display: block !important;
-  width: 100% !important;
+[data-spe-history-loading] {
+  --spe-history-diff-display: none;
 }
 /* Default to hidden while diff is enabled; unsupported values opt back in. */
 html[data-spe-diff-enabled]
@@ -60,8 +59,8 @@ html[data-spe-diff-enabled]
   .docs-blameview-value-content:not([data-spe-native-visible]) {
   visibility: hidden !important;
 }
-/* Keep the incoming native value from moving the outgoing diff during navigation. */
-[data-spe-history-loading] .docs-blameview-value-content {
+/* Keep the incoming native value hidden until the diff is ready. */
+[data-spe-history-outgoing-diff] .docs-blameview-value-content {
   display: none !important;
 }
 /* Override the other extension's scroll-time inline styles only while opted in. */
