@@ -23,35 +23,42 @@ export function restoreProperty(
   else element.style.removeProperty(name);
 }
 
-export function layoutPopup(element: HTMLElement, state: PopupState) {
-  // Measure Sheets' current placement without our width or position overrides.
-  delete element.dataset.speLayout;
-  const native = element.getBoundingClientRect();
-  if (!native.width || !native.height) return;
-  const width = Math.max(0, Math.min(state.desiredWidth, window.innerWidth));
+function popupLeft(state: PopupState, nativeLeft: number, width: number) {
+  const loading = state.historyLoadingBounds;
   const rightLimit = window.innerWidth - width;
   // A native move starts a new placement. A completed left-grip resize keeps the
   // popup at the viewport edge while Sheets keeps it at the same native position.
-  if (state.pinnedRightAt !== native.left) state.pinnedRightAt = undefined;
-  state.leftGrip = state.pinnedRightAt !== undefined || native.left >= rightLimit;
-  let left = state.leftGrip ? rightLimit : Math.max(0, native.left);
-  if (state.resizeEdge) {
-    const edge = state.resizeEdge;
-    edge.nativeLeft = native.left;
-    left = Math.max(0, Math.min(edge.position - (edge.leftGrip ? width : 0), rightLimit));
-    state.leftGrip = edge.leftGrip;
-  }
+  if (!loading && state.pinnedRightAt !== nativeLeft) state.pinnedRightAt = undefined;
+  const anchorLeft = loading?.left ?? nativeLeft;
+  state.leftGrip = state.pinnedRightAt !== undefined || anchorLeft >= rightLimit;
+  const edge = state.resizeEdge;
+  if (!edge)
+    return !loading && state.leftGrip ? rightLimit : Math.max(0, Math.min(anchorLeft, rightLimit));
+  edge.nativeLeft = nativeLeft;
+  state.leftGrip = edge.leftGrip;
+  return Math.max(0, Math.min(edge.position - (edge.leftGrip ? width : 0), rightLimit));
+}
+
+export function layoutPopup(element: HTMLElement, state: PopupState) {
+  const loading = state.historyLoadingBounds;
+  // Measure Sheets' current placement without our width or position overrides.
+  delete element.dataset.speLayout;
+  const native = element.getBoundingClientRect();
+  if (!native.width || (!native.height && !loading)) return;
+  const width = Math.max(0, Math.min(state.desiredWidth, window.innerWidth));
+  const left = popupLeft(state, native.left, width);
   setStyle(element, '--spe-width', `${width}px`);
-  setStyle(
-    element,
-    'max-height',
-    `max(0px, 100dvh - ${POPUP_TOP_MARGIN + POPUP_BOTTOM_MARGIN + SHEET_TAB_BAR_HEIGHT}px)`,
-  );
-  setStyle(element, 'min-height', '0px');
+  if (loading) setStyle(element, '--spe-history-loading-height', `${loading.height}px`);
+  const maxHeight = `max(0px, 100dvh - ${POPUP_TOP_MARGIN + POPUP_BOTTOM_MARGIN + SHEET_TAB_BAR_HEIGHT}px)`;
+  setStyle(element, 'max-height', `min(${maxHeight}, var(--spe-history-loading-height, 100dvh))`);
+  setStyle(element, 'min-height', `min(${maxHeight}, var(--spe-history-loading-height, 0px))`);
   element.dataset.speLayout = 'sizing';
   const resized = element.getBoundingClientRect();
   const bottom = window.innerHeight - SHEET_TAB_BAR_HEIGHT - POPUP_BOTTOM_MARGIN;
-  const top = Math.max(POPUP_TOP_MARGIN, Math.min(native.top, bottom - resized.height));
+  const top = Math.max(
+    POPUP_TOP_MARGIN,
+    Math.min(loading?.top ?? native.top, bottom - resized.height),
+  );
   const dx = left - resized.left;
   const dy = top - resized.top;
   const computed = getComputedStyle(element);

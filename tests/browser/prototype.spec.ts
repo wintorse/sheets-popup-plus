@@ -1324,8 +1324,6 @@ test('content script: partial history follows latest state and formula bar chang
   });
   await expect(diff).toHaveCount(1);
   await page.locator('.docs-blameview-previous-edit-button').dispatchEvent('click');
-  await expect(diff.locator('.after .value')).toHaveText('apple orange citrus');
-  await expect(diff.locator('.after .value')).toBeVisible();
   await expect(native).toBeHidden();
   await native.evaluate((node) => {
     node.innerHTML = '<span class="docs-blame-bold-text">Added:</span> "old"';
@@ -1953,7 +1951,7 @@ test('content script: Korean postfix history handles empty labels and verifies t
   expect(errors).toEqual([]);
 });
 
-test('content script: navigation keeps the old diff until the next history is ready', async ({
+test('content script: click and arrow navigation hide the diff and keep the popup bounds', async ({
   page,
 }) => {
   // Synthetic fixture: Sheets can update a reused value node after the navigation click.
@@ -1966,7 +1964,8 @@ test('content script: navigation keeps the old diff until the next history is re
     <div class="waffle-blameview" style="position:absolute;left:20px;top:100px;width:400px;background:white"><div class="docs-blameview">
       <button class="docs-blameview-previous-edit-button" aria-disabled="false">previous</button>
       <button class="docs-blameview-next-edit-button" aria-disabled="true">next</button>
-      <div class="docs-blameview-content"><div class="docs-blameview-value-content"><span class="docs-blame-bold-text">Replaced:</span> "one" <span class="docs-blame-bold-text">with</span> "two", <span class="docs-blame-bold-text">within</span> "one"</div></div>
+      <div class="docs-blameview-content" style="padding-bottom:80px"><div class="docs-blameview-value-content"><span class="docs-blame-bold-text">Replaced:</span> "one" <span class="docs-blame-bold-text">with</span> "two", <span class="docs-blame-bold-text">within</span> "one"</div></div>
+      <div id="loading" hidden>Loading...</div>
     </div></div></body></html>`,
     }),
   );
@@ -1978,12 +1977,14 @@ test('content script: navigation keeps the old diff until the next history is re
   const popup = page.locator('.waffle-blameview');
   const diff = page.locator('spe-history-diff');
   const previous = page.locator('.docs-blameview-previous-edit-button');
+  const loading = page.locator('#loading');
   await expect(diff.locator('.after .value')).toHaveText('two');
+  const initialBounds = (await popup.boundingBox())!;
   await page.clock.install();
 
   await previous.dispatchEvent('click');
   await expect(native).toBeHidden();
-  await expect(diff.locator('.after .value')).toBeVisible();
+  await expect(diff).toBeHidden();
   // Allow multiple paints before Sheets replaces the native value.
   await page.evaluate(
     () =>
@@ -1995,19 +1996,24 @@ test('content script: navigation keeps the old diff until the next history is re
   const content = page.locator('.docs-blameview-content');
   await content.evaluate((node) => {
     node.style.display = 'none';
+    document.querySelector<HTMLElement>('#loading')!.hidden = false;
+    node.closest<HTMLElement>('.waffle-blameview')!.style.top = '400px';
   });
   await page.clock.runFor(350);
   await expect(popup).toHaveAttribute('data-spe-history-loading');
-  await expect(diff.locator('.after .value')).toBeVisible();
-  await expect(diff.locator('.after .value')).toHaveText('two');
+  expect(await popup.boundingBox()).toEqual(initialBounds);
+  await expect(loading).toBeVisible();
+  await expect(diff).toBeHidden();
   await native.evaluate((node) => {
     node.innerHTML =
       '<span class="docs-blame-bold-text">Replaced:</span> "two" <span class="docs-blame-bold-text">with</span> "three"';
     const parent = node.parentElement;
     if (!parent) throw new Error('Expected a history content container');
     parent.style.display = 'block';
+    document.querySelector<HTMLElement>('#loading')!.hidden = true;
   });
   await expect(diff.locator('.after .value')).toHaveText('three');
+  await expect(diff).toBeVisible();
   await expect(diff).toHaveCount(1);
   await expect(native).toBeHidden();
   await expect(popup).not.toHaveAttribute('data-spe-history-loading');
@@ -2043,14 +2049,25 @@ test('content script: navigation keeps the old diff until the next history is re
     await route.fallback();
   });
   try {
+    const outgoingBounds = await popup.boundingBox();
     await popup
       .locator('.docs-blameview-next-edit-button')
       .evaluate((node) => node.setAttribute('aria-disabled', 'false'));
     await popup.dispatchEvent('keydown', { key: 'ArrowRight' });
+    await content.evaluate((node) => {
+      node.style.display = 'none';
+      document.querySelector<HTMLElement>('#loading')!.hidden = false;
+    });
+    await page.clock.runFor(350);
+    await expect(loading).toBeVisible();
+    await expect(diff).toBeHidden();
+    await expect(content.locator('spe-history-diff')).toHaveCount(1);
+    expect(await popup.boundingBox()).toEqual(outgoingBounds);
+
     await content.evaluate((node) => node.remove());
     await page.clock.runFor(350);
-    await expect(diff.locator('.after .value')).toBeVisible();
-    await expect(diff.locator('.after .value')).toHaveText('again');
+    expect(await popup.boundingBox()).toEqual(outgoingBounds);
+    await expect(diff).toHaveCount(0);
 
     const cssRequested = page.waitForRequest(cssPath);
     await popup.locator('.docs-blameview').evaluate((node) => {
@@ -2059,17 +2076,103 @@ test('content script: navigation keeps the old diff until the next history is re
       replacement.innerHTML =
         '<div class="docs-blameview-value-content"><span class="docs-blame-bold-text">Added:</span> "newer"</div>';
       node.append(replacement);
+      document.querySelector<HTMLElement>('#loading')!.hidden = true;
     });
     await cssRequested;
-    await expect(diff.locator('.after .value')).toBeVisible();
-    await expect(diff.locator('.after .value')).toHaveText('again');
+    expect(await popup.boundingBox()).toEqual(outgoingBounds);
+    await expect(diff).toBeHidden();
     await expect(native).toBeHidden();
   } finally {
     releaseCss();
   }
   await expect(diff.locator('.after .value')).toHaveText('newer');
   await expect(diff).toHaveCount(1);
+  await expect(diff).toBeVisible();
   await expect(native).toBeHidden();
+  await expect(popup).not.toHaveAttribute('data-spe-history-loading');
+  expect((await popup.boundingBox())!.height).toBeLessThan(initialBounds.height);
+});
+
+test('content script: the loading spinner keeps the history popup bounds within the viewport', async ({
+  page,
+}) => {
+  // Synthetic fixture: the native value is hidden while Sheets shows a loading indicator.
+  await page.setViewportSize({ width: 900, height: 500 });
+  await mockExtension(page);
+  await page.route('**/fixtures/native-navigation-height', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><div class="waffle-blameview" style="position:absolute;left:75px;top:205px;width:400px;border:1px solid"><div class="docs-blameview">
+        <button class="docs-blameview-previous-edit-button" aria-disabled="false">Previous</button>
+        <button class="docs-blameview-next-edit-button" aria-disabled="false">Next</button>
+        <div class="docs-blameview-content"><div class="docs-blameview-value-content" style="padding-bottom:160px">An older edit</div></div>
+        <div id="loading" hidden>Loading...</div>
+      </div></div>`,
+    }),
+  );
+  await page.goto('/fixtures/native-navigation-height');
+  await page.evaluate(async () => {
+    await chrome.storage.local.set({ 'spe.settings.v1': { diffEnabled: false } });
+  });
+  await page.addScriptTag({ path: extensionOutput('content-scripts/sheets.js') });
+  const popup = page.locator('.waffle-blameview');
+  const previous = popup.locator('.docs-blameview-previous-edit-button');
+  const current = popup.locator('.docs-blameview-value-content');
+  const loading = page.locator('#loading');
+  await expect(current).toBeVisible();
+  await expect(popup).toHaveAttribute('data-spe-layout', 'positioned');
+  const previousBounds = (await popup.boundingBox())!;
+  await page.clock.install();
+
+  await popup.evaluate((node) => {
+    const content = node.querySelector<HTMLElement>('.docs-blameview-content')!;
+    const indicator = node.querySelector<HTMLElement>('#loading')!;
+    const load = (left: number, top: number) => {
+      content.style.display = 'none';
+      indicator.hidden = false;
+      node.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:400px;height:36px !important;border:1px solid`;
+    };
+    node.querySelector('button')!.addEventListener('mousedown', () => load(220, 350));
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'ArrowRight') {
+          load(110, 240);
+          event.stopPropagation();
+        }
+      },
+      true,
+    );
+  });
+  await previous.dispatchEvent('mousedown');
+  await expect(loading).toBeVisible();
+  await expect(current).toBeHidden();
+  await page.clock.runFor(500);
+  expect(await popup.boundingBox()).toEqual(previousBounds);
+
+  await page.setViewportSize({ width: 900, height: 300 });
+  await expect.poll(async () => (await popup.boundingBox())!.height).toBe(105);
+  await page.setViewportSize({ width: 900, height: 500 });
+  await expect.poll(() => popup.boundingBox()).toEqual(previousBounds);
+
+  await popup.evaluate((node) => {
+    const content = node.querySelector<HTMLElement>('.docs-blameview-content')!;
+    content.querySelector('.docs-blameview-value-content')!.removeAttribute('style');
+    content.style.display = '';
+    node.style.removeProperty('height');
+    node.querySelector<HTMLElement>('#loading')!.hidden = true;
+  });
+  await expect(current).toBeVisible();
+  await expect(popup).not.toHaveAttribute('data-spe-history-loading');
+  await expect.poll(async () => (await popup.boundingBox())?.x).toBe(220);
+  const nextBounds = (await popup.boundingBox())!;
+  expect(nextBounds.height).toBeLessThan(previousBounds.height);
+  expect(nextBounds.y).toBe(350);
+
+  await popup.dispatchEvent('keydown', { key: 'ArrowRight' });
+  await expect(loading).toBeVisible();
+  await page.clock.runFor(500);
+  expect(await popup.boundingBox()).toEqual(nextBounds);
 });
 
 test('content script: native values start hidden and unsupported content is restored', async ({
@@ -2187,7 +2290,7 @@ test('content script: navigation keeps the native fallback until the stalled ren
     const cssRequested = page.waitForRequest(cssPath);
     await setHistoryValues(page, 'new', 'later');
     await cssRequested;
-    await expect(diff.locator('.after .value')).toHaveText('new');
+    await expect(diff).toBeHidden();
     await page.clock.runFor(1600);
     await expect(native).toBeVisible();
     await expect(native).toContainText('later');
